@@ -1,11 +1,13 @@
 import express from "express";
 import path from "path";
-import { GoogleGenAI, Type, Schema } from "@google/genai";
+import "dotenv/config";
+import { GoogleGenAI, Type, Schema, ThinkingLevel } from "@google/genai";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const apiKey = process.env.GEMINI_API_KEY || "AIzaSyADrbcxzFZpGwxJDZ5tWMPsucwR_YQcodY";
+const ai = new GoogleGenAI({ apiKey });
 export const app = express();
 
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 const summarySchema: Schema = {
   type: Type.OBJECT,
@@ -47,30 +49,99 @@ const quizSchema: Schema = {
   }
 };
 
-async function generateWithRetry(config: any, maxRetries = 3) {
-  for (let i = 0; i < maxRetries; i++) {
+const CANDIDATE_MODELS = [
+  "gemini-3.7-flash",
+  "gemini-flash-latest",
+  "gemini-3.1-flash-lite"
+];
+
+async function generateWithRetry(baseConfig: any) {
+  let lastError: any = null;
+
+  for (const model of CANDIDATE_MODELS) {
     try {
-      return await ai.models.generateContent(config);
+      const response = await ai.models.generateContent({
+        ...baseConfig,
+        model,
+      });
+      return response;
     } catch (err: any) {
-      if (err.status === 503 || err.message?.includes("503") || err.message?.includes("experiencing high demand")) {
-        if (i === maxRetries - 1) throw err;
-        const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
-        console.log(`Model is overloaded, retrying in ${Math.round(delay)}ms... (Attempt ${i + 1}/${maxRetries})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-      } else {
-        throw err;
+      lastError = err;
+      const errMsg = err?.message || "";
+      const isQuota = err?.status === 429 || errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") || errMsg.includes("Quota exceeded");
+      const isOverloaded = err?.status === 503 || errMsg.includes("503") || errMsg.includes("overloaded") || errMsg.includes("high demand");
+
+      console.warn(`Model ${model} request failed: ${errMsg}`);
+
+      if (isOverloaded) {
+        // Retry once after brief pause for transient overloaded server
+        try {
+          await new Promise((r) => setTimeout(r, 1000));
+          return await ai.models.generateContent({ ...baseConfig, model });
+        } catch (retryErr: any) {
+          lastError = retryErr;
+        }
       }
+      // On quota exhaustion or persistent failure, seamlessly continue to next candidate model
     }
   }
+
+  throw lastError || new Error("Failed to generate AI content with available models.");
 }
 
   const router = express.Router();
+
+  // API endpoint for OCR / Image-based PDF page text extraction
+  router.post("/extract-text", async (req, res) => {
+    try {
+      const { imageBase64, mimeType } = req.body;
+      if (!imageBase64) {
+        return res.status(400).json({ error: "Image data is required" });
+      }
+
+      const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+]+;base64,/, "");
+
+      const response = await generateWithRetry({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                inlineData: {
+                  data: cleanBase64,
+                  mimeType: mimeType || "image/jpeg"
+                }
+              },
+              {
+                text: "Transcribe all legible text from this scanned document page accurately. Preserve formatting and headers. Output ONLY extracted text."
+              }
+            ]
+          }
+        ],
+        config: {
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW
+          }
+        }
+      });
+
+      const extractedText = response?.text || "";
+      res.json({ text: extractedText.trim() });
+    } catch (err: any) {
+      console.error("OCR Extraction Error:", err);
+      const errMsg = err?.message || "";
+      if (errMsg.includes("Quota exceeded") || errMsg.includes("RESOURCE_EXHAUSTED") || err?.status === 429) {
+        return res.status(429).json({ error: "Gemini API free tier rate limit reached. Please wait ~30-60 seconds before retrying." });
+      }
+      res.status(500).json({ error: "Failed to extract text from document image" });
+    }
+  });
 
   // API endpoints
   router.post("/summarize", async (req, res) => {
     try {
       const { text, length } = req.body;
-      if (!text) {
+      if (!text || typeof text !== "string" || text.trim().length === 0) {
         return res.status(400).json({ error: "Text is required" });
       }
 
@@ -81,14 +152,26 @@ async function generateWithRetry(config: any, maxRetries = 3) {
         lengthInstructions = "Create a highly detailed summary with 3 sentences of overview and 6 key points.";
       }
 
+      const prompt = `You are an expert study and research assistant.
+CRITICAL INSTRUCTION: You MUST strictly and exclusively summarize the full provided text below.
+Do NOT use default or unrelated topics. Base all overview sentences, key points, concepts, and action items entirely on the provided input text.
+
+${lengthInstructions}
+
+================ USER PROVIDED CONTENT START ================
+${text}
+================ USER PROVIDED CONTENT END ================`;
+
       const response = await generateWithRetry({
-        model: "gemini-3.6-flash",
         contents: [
-          { role: "user", parts: [{ text: `Summarize the following notes. ${lengthInstructions}\n\nNotes:\n${text}` }] }
+          { role: "user", parts: [{ text: prompt }] }
         ],
         config: {
           responseMimeType: "application/json",
           responseSchema: summarySchema,
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW
+          }
         }
       });
 
@@ -99,25 +182,37 @@ async function generateWithRetry(config: any, maxRetries = 3) {
       res.json(data);
     } catch (err: any) {
       console.error("Summarize Error:", err);
-      res.status(500).json({ error: "Failed to generate summary" });
+      const errMsg = err?.message || "";
+      if (errMsg.includes("Quota exceeded") || errMsg.includes("RESOURCE_EXHAUSTED") || err?.status === 429) {
+        return res.status(429).json({ error: "Gemini API free tier rate limit reached. Please wait ~30-60 seconds before retrying." });
+      }
+      res.status(500).json({ error: err.message || "Failed to generate summary" });
     }
   });
 
   router.post("/quiz", async (req, res) => {
     try {
       const { text } = req.body;
-      if (!text) {
+      if (!text || typeof text !== "string" || text.trim().length === 0) {
         return res.status(400).json({ error: "Text is required" });
       }
 
+      const prompt = `Create a 4-question multiple choice quiz strictly based on the following provided content. Make sure questions test real facts and concepts from the text, and all 4 options per question are distinct and realistic.
+
+================ USER PROVIDED CONTENT START ================
+${text}
+================ USER PROVIDED CONTENT END ================`;
+
       const response = await generateWithRetry({
-        model: "gemini-3.6-flash",
         contents: [
-          { role: "user", parts: [{ text: `Create a 4-question multiple choice quiz based on the following notes. Make sure questions are challenging and options are distinct. Always return exactly 4 options per question.\n\nNotes:\n${text}` }] }
+          { role: "user", parts: [{ text: prompt }] }
         ],
         config: {
           responseMimeType: "application/json",
           responseSchema: quizSchema,
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW
+          }
         }
       });
 
@@ -128,7 +223,11 @@ async function generateWithRetry(config: any, maxRetries = 3) {
       res.json(data);
     } catch (err: any) {
       console.error("Quiz Error:", err);
-      res.status(500).json({ error: "Failed to generate quiz" });
+      const errMsg = err?.message || "";
+      if (errMsg.includes("Quota exceeded") || errMsg.includes("RESOURCE_EXHAUSTED") || err?.status === 429) {
+        return res.status(429).json({ error: "Gemini API free tier rate limit reached. Please wait ~30-60 seconds before retrying." });
+      }
+      res.status(500).json({ error: err.message || "Failed to generate quiz" });
     }
   });
 

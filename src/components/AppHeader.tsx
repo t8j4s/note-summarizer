@@ -16,14 +16,14 @@ export function AppHeader({
   onOpenShortcuts,
 }: AppHeaderProps) {
   return (
-    <header className="flex h-14 items-center justify-between border-b border-border bg-background px-4 lg:px-6">
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-foreground text-background">
-          <Sparkles className="h-4 w-4" />
+    <header className="flex h-11 sm:h-14 items-center justify-between border-b border-border bg-background px-3 sm:px-4 lg:px-6">
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-md bg-foreground text-background">
+          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
         </div>
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-semibold text-sm tracking-tight text-foreground">Notes</span>
-          <span className="text-xs text-muted-foreground font-medium">Summarizer</span>
+        <div className="flex items-baseline gap-1 sm:gap-1.5">
+          <span className="font-semibold text-xs sm:text-sm tracking-tight text-foreground">Notes</span>
+          <span className="text-[10px] sm:text-xs text-muted-foreground font-medium">Summarizer</span>
         </div>
       </div>
 

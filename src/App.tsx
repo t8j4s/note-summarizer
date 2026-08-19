@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { AppHeader } from "./components/AppHeader";
 import { NotesPanel } from "./components/NotesPanel";
 import { SummaryPanel } from "./components/SummaryPanel";
+import { TopProgressBar } from "./components/TopProgressBar";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { summarizeNotes, generateQuiz, SummaryResult, SummaryLength, QuizQuestion } from "./lib/summarizer";
 import { Theme, Settings } from "./types";
@@ -91,10 +92,10 @@ export default function App() {
     try {
       const result = await summarizeNotes(notes, summaryLength);
       setSummary(result);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("Something went wrong while summarizing. Please try again.");
-      setTimeout(() => setError(null), 4000);
+      setError(err?.message || "Something went wrong while summarizing. Please try again.");
+      setTimeout(() => setError(null), 5000);
     } finally {
       setIsSummarizing(false);
     }
@@ -146,7 +147,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans">
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans relative">
+      <TopProgressBar
+        isLoading={isSummarizing || isGeneratingQuiz}
+        message={isSummarizing ? "Analyzing notes with AI..." : "Generating quiz with AI..."}
+      />
       <AppHeader
         theme={settings.theme}
         onToggleTheme={toggleTheme}
@@ -154,23 +159,23 @@ export default function App() {
         onOpenShortcuts={() => setShowShortcuts(true)}
       />
 
-      <main className="flex-1 flex flex-col max-w-7xl mx-auto w-full p-4 lg:p-6 lg:py-8">
+      <main className="flex-1 flex flex-col max-w-7xl mx-auto w-full p-2.5 sm:p-4 lg:p-6 lg:py-8">
         
         {/* Hero Section */}
-        <div className="mb-6 lg:mb-8 flex flex-col items-start md:flex-row md:items-end justify-between gap-4">
+        <div className="mb-3 sm:mb-6 lg:mb-8 flex flex-col items-start md:flex-row md:items-end justify-between gap-2 sm:gap-4">
           <div>
-            <h1 className="text-2xl lg:text-3xl font-semibold tracking-tight text-foreground mb-1">Summarize your notes.</h1>
-            <p className="text-sm lg:text-base text-muted-foreground">Turn long notes into clear, useful takeaways.</p>
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold tracking-tight text-foreground mb-0.5 sm:mb-1">Summarize your notes.</h1>
+            <p className="text-xs sm:text-sm lg:text-base text-muted-foreground">Turn long notes into clear, useful takeaways.</p>
           </div>
           {notes.length === 0 && (
-             <Button variant="secondary" size="sm" onClick={loadSample}>
+             <Button variant="secondary" size="sm" onClick={loadSample} className="text-xs sm:text-sm h-7 sm:h-8 px-2.5 sm:px-3">
                Try an example
              </Button>
           )}
         </div>
 
         {/* Workspace */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 min-h-[500px]">
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 lg:gap-6 min-h-[420px] sm:min-h-[500px]">
           <NotesPanel
             notes={notes}
             setNotes={setNotes}
@@ -190,7 +195,7 @@ export default function App() {
           />
         </div>
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
+        <p className="mt-4 sm:mt-6 text-center text-[11px] sm:text-xs text-muted-foreground">
           Your notes stay in your browser. All summarization runs locally.
         </p>
 

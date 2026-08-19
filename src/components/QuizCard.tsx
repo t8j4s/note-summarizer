@@ -15,22 +15,22 @@ export const QuizCard: React.FC<QuizCardProps> = ({ index, question, answer, onA
   const isCorrect = answer === question.correctAnswer;
 
   return (
-    <div className="rounded-xl border border-border bg-background p-5 shadow-sm space-y-4 transition-all">
-      <div className="flex items-start justify-between gap-4">
-        <h4 className="text-sm font-medium leading-relaxed text-foreground">
-          <span className="text-muted-foreground mr-2">{index + 1}.</span>
+    <div className="rounded-xl border border-border bg-background p-3.5 sm:p-5 shadow-sm space-y-2.5 sm:space-y-4 transition-all">
+      <div className="flex items-start justify-between gap-3 sm:gap-4">
+        <h4 className="text-xs sm:text-sm font-medium leading-relaxed text-foreground">
+          <span className="text-muted-foreground mr-1.5 sm:mr-2">{index + 1}.</span>
           {question.question}
         </h4>
         {isAnswered && (
           isCorrect ? (
-            <CheckCircle2 className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
+            <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5 text-green-500 shrink-0 mt-0.5" />
           ) : (
-            <XCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+            <XCircle className="h-4 w-4 sm:h-5 sm:w-5 text-red-500 shrink-0 mt-0.5" />
           )
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
         {question.options && question.options.map((opt, j) => {
           const isSelected = answer === opt;
           const isOptionCorrect = opt === question.correctAnswer;
@@ -49,7 +49,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({ index, question, answer, onA
               key={j}
               disabled={isAnswered}
               onClick={() => onAnswer(question.id, opt)}
-              className={cn("text-left px-4 py-3 rounded-lg border text-sm transition-all duration-200", buttonClass)}
+              className={cn("text-left px-3 sm:px-4 py-2 sm:py-3 rounded-lg border text-xs sm:text-sm transition-all duration-200", buttonClass)}
             >
               {opt}
             </button>
